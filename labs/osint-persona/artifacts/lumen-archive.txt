@@ -1,0 +1,10 @@
+ARCHIVE SNAPSHOT - NOT A CURRENT RECORD
+captured_at: 2024-02-14T08:30:00+07:00
+display_name: Nara A.
+handle: aurora-lab
+city: Surabaya
+project: Lumen
+role: contributor
+status: imported-from-retired-directory
+
+Analyst note: this record predates Project Meridian and requires newer corroboration.

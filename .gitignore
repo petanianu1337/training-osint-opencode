@@ -1,0 +1,57 @@
+# Credentials and local environment
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*credentials*
+*secrets*
+vps.txt
+
+# OpenCode/provider state
+.opencode/auth.json
+.opencode/cache/
+.opencode/logs/
+.opencode/state/
+
+# Evidence, transcripts, and tool output
+evidence/
+transcript/
+transcripts/
+output/
+results/
+reports/private/
+*.har
+*.log
+
+# Browser and test state
+playwright-report/
+test-results/
+.playwright/
+browser-profile/
+
+# Local caches and environments
+.cache/
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.py[cod]
+
+# Backups, archives, and temporary files
+*.bak
+*.backup
+*.tmp
+*.swp
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+.DS_Store
+
+# Instructor/development material
+instructor/
+.presentation-build/
+tasks.md

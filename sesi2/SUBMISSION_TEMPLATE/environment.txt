@@ -1,0 +1,7 @@
+captured_at_utc: <YYYY-MM-DDTHH:MM:SSZ>
+system: <nama dan versi sistem operasi>
+opencode: <versi OpenCode>
+model: <provider dan nama model tanpa API key>
+exiftool: <versi ExifTool>
+sherlock: <versi Sherlock>
+notes: <kendala environment atau none>

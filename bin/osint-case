@@ -1,0 +1,409 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}") \
+  || {
+    printf '[ERROR] Unable to resolve wrapper path: %s\n' "${BASH_SOURCE[0]}" >&2
+    exit 1
+  }
+ROOT_DIR=$(cd -- "$(dirname -- "$SCRIPT_PATH")/.." && pwd -P)
+# shellcheck source=lib/common.sh
+source "${ROOT_DIR}/lib/common.sh"
+load_versions "$ROOT_DIR"
+
+EVIDENCE_ROOT="${ROOT_DIR}/evidence"
+ALLOWLIST_FILE="${ROOT_DIR}/config/allowed-targets.txt"
+SHERLOCK_MANIFEST="${ROOT_DIR}/config/sherlock-sites.json"
+LAB_DOMAIN='osint.lab-hw.my.id'
+LAB_URL='https://osint.lab-hw.my.id/'
+
+[[ "$SHERLOCK_SITE_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]] \
+  || die "SHERLOCK_SITE_TIMEOUT_SECONDS must be a positive integer."
+[[ "$SHERLOCK_RUN_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]] \
+  || die "SHERLOCK_RUN_TIMEOUT_SECONDS must be a positive integer."
+
+usage() {
+  cat <<'EOF'
+Usage:
+  osint-case init CASE-ID
+  osint-case metadata CASE-ID WORKSPACE-FILE
+  osint-case username CASE-ID SYNTHETIC-USERNAME
+  osint-case hash CASE-ID WORKSPACE-FILE [WORKSPACE-FILE ...]
+  osint-case versions CASE-ID
+
+CASE-ID may contain letters, digits, dots, underscores, and hyphens. Metadata files and
+usernames must have an active exact entry in config/allowed-targets.txt.
+EOF
+}
+
+validate_case_id() {
+  local case_id=$1
+
+  [[ "$case_id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] \
+    || die "Invalid case ID '${case_id}'. Use 1-64 safe filename characters and start with a letter or digit."
+}
+
+validate_username() {
+  local username=$1
+
+  [[ "$username" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] \
+    || die "Invalid synthetic username '${username}'. Wildcards, spaces, and URL characters are not allowed."
+}
+
+case_path() {
+  local case_id=$1
+
+  validate_case_id "$case_id"
+  printf '%s/%s\n' "$EVIDENCE_ROOT" "$case_id"
+}
+
+ensure_safe_case() {
+  local case_id=$1
+  local directory=''
+  local symlink=''
+
+  directory=$(case_path "$case_id")
+  [[ -d "$directory" && ! -L "$directory" ]] \
+    || die "Case '${case_id}' is not initialized. Run: osint-case init ${case_id}"
+  symlink=$(find "$directory" -type l -print -quit)
+  [[ -z "$symlink" ]] || die "Refusing case '${case_id}' because it contains a symlink: ${symlink}"
+  printf '%s\n' "$directory"
+}
+
+utc_now() {
+  date -u +'%Y-%m-%dT%H:%M:%SZ'
+}
+
+artifact_stamp() {
+  date -u +'%Y%m%dT%H%M%S%NZ'
+}
+
+safe_basename() {
+  local input=$1
+  local name=''
+
+  name=$(basename -- "$input")
+  name=${name//[^A-Za-z0-9._-]/_}
+  [[ -n "$name" ]] || name=artifact
+  printf '%s\n' "$name"
+}
+
+resolve_workspace_file() {
+  local input=$1
+  local candidate=''
+  local resolved=''
+
+  if [[ "$input" == /* ]]; then
+    candidate=$input
+  else
+    candidate="${ROOT_DIR}/${input}"
+  fi
+  resolved=$(realpath -e -- "$candidate") \
+    || die "File does not exist: ${input}"
+  [[ -f "$resolved" && ! -L "$candidate" ]] \
+    || die "Only regular, non-symlink files are accepted: ${input}"
+  case "$resolved" in
+    "${ROOT_DIR}/"*) ;;
+    *) die "File is outside the training workspace: ${input}" ;;
+  esac
+  printf '%s\n' "$resolved"
+}
+
+relative_workspace_path() {
+  local absolute_path=$1
+
+  printf '%s\n' "${absolute_path#"${ROOT_DIR}/"}"
+}
+
+allowlist_has() {
+  local entry=$1
+
+  [[ -r "$ALLOWLIST_FILE" ]] || die "Allowlist is missing: ${ALLOWLIST_FILE}"
+  grep -Fqx -- "$entry" "$ALLOWLIST_FILE"
+}
+
+ensure_evidence_file() {
+  local path=$1
+
+  if [[ -e "$path" ]]; then
+    [[ -f "$path" && ! -L "$path" ]] \
+      || die "Evidence ledger is not a regular file: ${path}"
+  else
+    (umask 077 && touch -- "$path")
+  fi
+}
+
+log_invocation() {
+  local directory=$1
+  shift
+  local log_file="${directory}/commands.log"
+  local argument=''
+
+  ensure_evidence_file "$log_file"
+  printf '%s' "$(utc_now)" >>"$log_file"
+  for argument in "$@"; do
+    printf ' %q' "$argument" >>"$log_file"
+  done
+  printf '\n' >>"$log_file"
+}
+
+append_hash() {
+  local directory=$1
+  local file_path=$2
+  local hash_file="${directory}/hashes.sha256"
+  local relative_path=''
+  local digest=''
+
+  [[ -f "$file_path" && ! -L "$file_path" ]] \
+    || die "Cannot hash a non-regular evidence file: ${file_path}"
+  relative_path=$(relative_workspace_path "$file_path")
+  [[ "$relative_path" != *$'\n'* && "$relative_path" != *$'\r'* &&
+    "$relative_path" != *\\* ]] \
+    || die "Newlines, carriage returns, and backslashes are not allowed in evidence file names."
+  digest=$(sha256sum -- "$file_path" | awk '{print $1}')
+  ensure_evidence_file "$hash_file"
+  printf '%s  %s\n' "$digest" "$relative_path" >>"$hash_file"
+}
+
+version_line() {
+  local label=$1
+  shift
+  local executable=$1
+  local output=''
+
+  if ! command -v "$executable" >/dev/null 2>&1; then
+    printf '%s: missing\n' "$label"
+    return 0
+  fi
+  if ! output=$("$@" 2>/dev/null); then
+    output=unavailable
+  fi
+  output=${output%%$'\n'*}
+  printf '%s: %s\n' "$label" "${output:-unavailable}"
+}
+
+write_environment() {
+  printf 'captured_at_utc: %s\n' "$(utc_now)"
+  printf 'system: %s\n' "$(uname -s -m)"
+  version_line 'opencode' opencode opencode --version
+  version_line 'exiftool' exiftool exiftool -ver
+  version_line 'sherlock' sherlock sherlock --version
+  version_line 'node' node node --version
+  version_line 'uv' uv uv --version
+  version_line 'playwright-mcp' playwright-mcp playwright-mcp --version
+}
+
+initialize_case() {
+  local case_id=$1
+  local directory=''
+  local path=''
+  local subdirectory=''
+
+  directory=$(case_path "$case_id")
+  [[ ! -L "$EVIDENCE_ROOT" ]] || die "Refusing symlink evidence root: ${EVIDENCE_ROOT}"
+  mkdir -p -- "$EVIDENCE_ROOT"
+  [[ ! -L "$directory" ]] || die "Refusing symlink case directory: ${directory}"
+  mkdir -p -- "$directory"
+  for subdirectory in raw metadata sherlock screenshots; do
+    path="${directory}/${subdirectory}"
+    [[ ! -L "$path" ]] || die "Refusing symlink evidence directory: ${path}"
+    mkdir -p -- "$path"
+  done
+  chmod 700 "$EVIDENCE_ROOT" "$directory" "$directory"/{raw,metadata,sherlock,screenshots}
+  for path in "${directory}/commands.log" "${directory}/hashes.sha256"; do
+    ensure_evidence_file "$path"
+    chmod 600 "$path"
+  done
+  path="${directory}/environment.txt"
+  if [[ ! -e "$path" ]]; then
+    (umask 077 && write_environment >"$path")
+  else
+    [[ -f "$path" && ! -L "$path" ]] \
+      || die "Environment evidence is not a regular file: ${path}"
+  fi
+  append_hash "$directory" "$path"
+  log_info "Case '${case_id}' initialized at ${directory}."
+}
+
+capture_metadata() {
+  local case_id=$1
+  local input=$2
+  local directory=''
+  local source_path=''
+  local relative_path=''
+  local output_path=''
+  local output_name=''
+
+  directory=$(ensure_safe_case "$case_id")
+  source_path=$(resolve_workspace_file "$input")
+  relative_path=$(relative_workspace_path "$source_path")
+  allowlist_has "artifact:${relative_path}" \
+    || die "Artifact is not active in the allowlist: ${relative_path}"
+  command -v exiftool >/dev/null 2>&1 \
+    || die "ExifTool is missing. Run the completed installer first."
+
+  output_name="$(artifact_stamp)-$(safe_basename "$source_path").txt"
+  output_path="${directory}/metadata/${output_name}"
+  log_invocation "$directory" exiftool -G1 -a -s -- "$relative_path"
+  if ! exiftool -G1 -a -s -- "$source_path" >"$output_path"; then
+    die "ExifTool failed for ${relative_path}. Partial output may remain at ${output_path}."
+  fi
+  chmod 600 "$output_path"
+  append_hash "$directory" "$source_path"
+  append_hash "$directory" "$output_path"
+  log_info "Metadata evidence saved to ${output_path}."
+}
+
+validate_sherlock_manifest() {
+  [[ -r "$SHERLOCK_MANIFEST" ]] || die "Sherlock lab manifest is missing: ${SHERLOCK_MANIFEST}"
+  jq -e '
+    length == 5 and
+    all(.[];
+      .errorType == "status_code" and
+      (.url | startswith("https://osint.lab-hw.my.id/")) and
+      (.urlMain | startswith("https://osint.lab-hw.my.id/")))
+  ' "$SHERLOCK_MANIFEST" >/dev/null \
+    || die "Sherlock manifest must contain exactly five status-code endpoints on the lab domain."
+}
+
+capture_username() {
+  local case_id=$1
+  local username=$2
+  local directory=''
+  local run_directory=''
+  local log_path=''
+  local site=''
+  local status=0
+  local output_file=''
+  local -a command_args=()
+
+  validate_username "$username"
+  directory=$(ensure_safe_case "$case_id")
+  allowlist_has "username:${username}" \
+    || die "Synthetic username is not active in the allowlist: ${username}"
+  allowlist_has "domain:${LAB_DOMAIN}" \
+    || die "Lab domain is not active in the allowlist: ${LAB_DOMAIN}"
+  allowlist_has "url:${LAB_URL}" \
+    || die "Lab URL is not active in the allowlist: ${LAB_URL}"
+  validate_sherlock_manifest
+  command -v sherlock >/dev/null 2>&1 \
+    || die "Sherlock is missing. Run the completed installer first."
+  command -v timeout >/dev/null 2>&1 \
+    || die "The coreutils timeout command is required."
+
+  run_directory="${directory}/sherlock/$(artifact_stamp)-${username}"
+  mkdir -p -- "$run_directory"
+  chmod 700 "$run_directory"
+  log_path="${run_directory}/sherlock.log"
+  command_args=(
+    sherlock
+    "$username"
+    --json "$SHERLOCK_MANIFEST"
+    --ignore-exclusions
+    --timeout "$SHERLOCK_SITE_TIMEOUT_SECONDS"
+    --print-all
+    --no-color
+    --csv
+    --folderoutput "$run_directory"
+  )
+  while IFS= read -r site; do
+    command_args+=(--site "$site")
+  done < <(jq -r 'keys[]' "$SHERLOCK_MANIFEST")
+
+  log_invocation "$directory" timeout "${SHERLOCK_RUN_TIMEOUT_SECONDS}s" "${command_args[@]}"
+  set +e
+  env -u ALL_PROXY -u HTTPS_PROXY -u HTTP_PROXY -u NO_PROXY \
+    -u all_proxy -u https_proxy -u http_proxy -u no_proxy \
+    timeout --signal=TERM --kill-after=5s "${SHERLOCK_RUN_TIMEOUT_SECONDS}s" \
+    "${command_args[@]}" >"$log_path" 2>&1
+  status=$?
+  set -e
+  chmod 600 "$log_path"
+
+  while IFS= read -r -d '' output_file; do
+    append_hash "$directory" "$output_file"
+  done < <(find "$run_directory" -type f -print0)
+
+  if ((status == 124)); then
+    die "Sherlock exceeded the ${SHERLOCK_RUN_TIMEOUT_SECONDS}-second run limit. Evidence remains at ${run_directory}."
+  fi
+  ((status == 0)) \
+    || die "Sherlock exited with status ${status}. Review ${log_path}."
+  log_info "Sherlock evidence saved to ${run_directory}."
+}
+
+hash_workspace_files() {
+  local case_id=$1
+  shift
+  local directory=''
+  local input=''
+  local resolved=''
+
+  directory=$(ensure_safe_case "$case_id")
+  (($# > 0)) || die "The hash command requires at least one workspace file."
+  for input in "$@"; do
+    resolved=$(resolve_workspace_file "$input")
+    log_invocation "$directory" sha256sum -- "$(relative_workspace_path "$resolved")"
+    append_hash "$directory" "$resolved"
+  done
+  log_info "SHA-256 evidence appended for $# file(s)."
+}
+
+capture_versions() {
+  local case_id=$1
+  local directory=''
+  local environment_file=''
+
+  directory=$(ensure_safe_case "$case_id")
+  environment_file="${directory}/environment.txt"
+  ensure_evidence_file "$environment_file"
+  log_invocation "$directory" osint-case versions "$case_id"
+  printf '\n' >>"$environment_file"
+  write_environment >>"$environment_file"
+  append_hash "$directory" "$environment_file"
+  log_info "Tool versions appended to ${environment_file}."
+}
+
+main() {
+  local subcommand=${1:-}
+
+  [[ -n "$subcommand" ]] || {
+    usage
+    exit 1
+  }
+  shift
+  case "$subcommand" in
+    init)
+      (($# == 1)) || die "Usage: osint-case init CASE-ID"
+      initialize_case "$1"
+      ;;
+    metadata)
+      (($# == 2)) || die "Usage: osint-case metadata CASE-ID WORKSPACE-FILE"
+      capture_metadata "$1" "$2"
+      ;;
+    username)
+      (($# == 2)) || die "Usage: osint-case username CASE-ID SYNTHETIC-USERNAME"
+      capture_username "$1" "$2"
+      ;;
+    hash)
+      (($# >= 2)) || die "Usage: osint-case hash CASE-ID WORKSPACE-FILE [WORKSPACE-FILE ...]"
+      case_id=$1
+      shift
+      hash_workspace_files "$case_id" "$@"
+      ;;
+    versions)
+      (($# == 1)) || die "Usage: osint-case versions CASE-ID"
+      capture_versions "$1"
+      ;;
+    --help | -h | help)
+      usage
+      ;;
+    *)
+      usage >&2
+      die "Unknown osint-case command: ${subcommand}"
+      ;;
+  esac
+}
+
+main "$@"

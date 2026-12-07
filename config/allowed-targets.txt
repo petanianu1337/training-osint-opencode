@@ -1,0 +1,23 @@
+# Allowlist target pelatihan OSINT
+#
+# Persona, artefak lokal, dan target jaringan Signal Trace telah diverifikasi pada VPS di tugas
+# 12 tanggal 7 Desember 2026.
+#
+# Target jaringan aktif:
+domain:osint.lab-hw.my.id
+url:https://osint.lab-hw.my.id/
+
+# Target lokal aktif untuk Case ST-09:
+username:aurora-lab
+artifact:labs/osint-persona/artifacts/meridian-field-brief.pdf
+artifact:labs/osint-persona/artifacts/field-note.xmp
+artifact:labs/osint-persona/artifacts/lumen-archive.txt
+#
+# Scope tetap spesifik. Jangan menambahkan wildcard *.lab-hw.my.id atau scope seluruh alamat IP
+# server.
+#
+# Format referensi:
+# domain:lab.example.invalid
+# url:https://lab.example.invalid/
+# username:synthetic_handle
+# artifact:labs/synthetic-persona/evidence/example.jpg

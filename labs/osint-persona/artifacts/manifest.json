@@ -1,0 +1,21 @@
+{
+  "files": [
+    {
+      "name": "field-note.xmp",
+      "sha256": "7052d3ac4df730b79af8777e561a576f2aef65aee0742d6e691f1a7647331a27",
+      "size": 1028
+    },
+    {
+      "name": "lumen-archive.txt",
+      "sha256": "faed5394e1df2d6f988e1393b94fc0c6a31eefce655d8b666044c65ef3a86285",
+      "size": 295
+    },
+    {
+      "name": "meridian-field-brief.pdf",
+      "sha256": "bd48d4300e3d24007f46595aba1f76fc03309f08fee87a66d3086c701658681d",
+      "size": 2874
+    }
+  ],
+  "schema": 1,
+  "synthetic": true
+}

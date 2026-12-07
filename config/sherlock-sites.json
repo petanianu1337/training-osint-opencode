@@ -1,0 +1,37 @@
+{
+  "Lab Blog": {
+    "errorType": "status_code",
+    "regexCheck": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+    "url": "https://osint.lab-hw.my.id/profiles/blog/{}",
+    "urlMain": "https://osint.lab-hw.my.id/profiles/blog/",
+    "username_claimed": "aurora-lab"
+  },
+  "Lab Community": {
+    "errorType": "status_code",
+    "regexCheck": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+    "url": "https://osint.lab-hw.my.id/profiles/community/{}",
+    "urlMain": "https://osint.lab-hw.my.id/profiles/community/",
+    "username_claimed": "aurora-lab"
+  },
+  "Lab Forum": {
+    "errorType": "status_code",
+    "regexCheck": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+    "url": "https://osint.lab-hw.my.id/profiles/forum/{}",
+    "urlMain": "https://osint.lab-hw.my.id/profiles/forum/",
+    "username_claimed": "aurora-lab"
+  },
+  "Lab Git": {
+    "errorType": "status_code",
+    "regexCheck": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+    "url": "https://osint.lab-hw.my.id/profiles/git/{}",
+    "urlMain": "https://osint.lab-hw.my.id/profiles/git/",
+    "username_claimed": "aurora-lab"
+  },
+  "Lab Photos": {
+    "errorType": "status_code",
+    "regexCheck": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+    "url": "https://osint.lab-hw.my.id/profiles/photos/{}",
+    "urlMain": "https://osint.lab-hw.my.id/profiles/photos/",
+    "username_claimed": "aurora-lab"
+  }
+}

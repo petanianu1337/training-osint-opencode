@@ -1,0 +1,161 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "SCOPE.md",
+    "PARTICIPANT_RULES.md"
+  ],
+  "permissions": [
+    {
+      "action": "skill",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "skill",
+      "resource": "osint-training-guardrails",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "osint-investigation",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "osint",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "write-the-intel-brief",
+      "effect": "allow"
+    },
+    {
+      "action": "openosint_*",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "openosint_search_dns",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "openosint_search_rdap",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "openosint_search_whois",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "openosint_search_ip",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "openosint_generate_dorks",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "playwright_*",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "playwright_browser_navigate",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "playwright_browser_snapshot",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "playwright_browser_find",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "playwright_browser_take_screenshot",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "playwright_browser_network_requests",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "playwright_browser_network_request",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "playwright_browser_console_messages",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "playwright_browser_close",
+      "resource": "*",
+      "effect": "allow"
+    }
+  ],
+  "mcp": {
+    "timeout": {
+      "startup": 45000,
+      "catalog": 30000,
+      "execution": 60000
+    },
+    "servers": {
+      "openosint": {
+        "type": "local",
+        "command": [
+          "openosint-mcp"
+        ],
+        "environment": {
+          "OPENOSINT_ALLOW_ACTIVE": "0",
+          "OPENOSINT_MAX_TOOL_CALLS": "15",
+          "OPENOSINT_MAX_TOOL_CALLS_MULTI": "15"
+        },
+        "disabled": true,
+        "codemode": false
+      },
+      "playwright": {
+        "type": "local",
+        "command": [
+          "playwright-mcp",
+          "--browser",
+          "chromium",
+          "--isolated",
+          "--headless",
+          "--block-service-workers",
+          "--no-webmcp",
+          "--allowed-origins",
+          "https://osint.lab-hw.my.id",
+          "--codegen",
+          "none",
+          "--image-responses",
+          "omit",
+          "--output-dir",
+          "evidence/browser",
+          "--output-max-size",
+          "52428800",
+          "--timeout-action",
+          "5000",
+          "--timeout-navigation",
+          "30000",
+          "--idle-timeout",
+          "300000"
+        ],
+        "disabled": true,
+        "codemode": false
+      }
+    }
+  }
+}

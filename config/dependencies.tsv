@@ -1,0 +1,28 @@
+component	provider	pinned-or-minimum-version	reason
+ca-certificates	apt	OS-supported	TLS certificate validation
+coreutils	apt	OS-supported	SHA-256 and standard file utilities
+curl	apt	OS-supported	HTTPS downloads and controlled requests
+dnsutils	apt	OS-supported	DNS lookup through dig
+file	apt	OS-supported	Local artifact type identification
+git	apt	OS-supported	Pinned repository checkout
+jq	apt	OS-supported	Structured JSON processing
+libimage-exiftool-perl	apt	OS-supported	Local metadata extraction through ExifTool
+pipx	apt	OS-supported	Isolated Python CLI installation
+poppler-utils	apt	OS-supported	PDF inspection through pdfinfo
+python3	apt	OS-supported	Python runtime
+python3-venv	apt	OS-supported	Isolated Python environments
+shellcheck	apt	OS-supported	Shell static analysis
+shfmt	apt	OS-supported	Shell formatting validation
+tar	apt	OS-supported	Pinned archive extraction
+unzip	apt	OS-supported	ZIP artifact extraction
+whois	apt	OS-supported	Registration lookup
+xz-utils	apt	OS-supported	Node.js archive extraction
+uv	PyPI through pipx	0.13.13	OpenOSINT Python environment and execution
+node	Official Node.js binary	26.14.0 fallback; >=20 accepted	Playwright MCP and npm runtime
+npm	Bundled with official Node.js binary	Bundled version	Pinned JavaScript package installation
+opencode	Official npm @opencode/cli	2.4.5	Agent interface used in training
+openosint	PyPI wheel from OpenOSINT	2.38.2	Passive DNS, RDAP, WHOIS, IP, and local query generation MCP
+@playwright/mcp	npm package from Microsoft	0.0.86	Isolated browser MCP for lab page verification and evidence
+playwright	Transitive dependency pinned by @playwright/mcp	1.66.0-alpha-2026-11-18	Chromium runtime installer used by the MCP package
+chromium	Playwright-managed browser binary	Revision selected by Playwright 1.66.0-alpha-2026-11-18	Headless isolated browser for the synthetic lab
+sherlock-project	PyPI wheel from Sherlock Project	0.16.2	Username verification against five synthetic lab endpoints
